@@ -3,6 +3,7 @@
 #define LOBBY_COMMAND_PUBLIC_HPP
 
 #include "lobby/stk_command.hpp"
+#include "utils/cpp2011.hpp"
 
 class PublicCommand : public STKCommand
 {

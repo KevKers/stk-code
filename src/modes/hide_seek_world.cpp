@@ -5,8 +5,10 @@
 #include "modes/hide_seek_world.hpp"
 
 #include "karts/abstract_kart.hpp"
+#include "karts/kart.hpp"
 #include "karts/controller/controller.hpp"
 #include "items/powerup_manager.hpp"
+#include "physics/triangle_mesh.hpp"
 #include "race/race_manager.hpp"
 #include "tracks/track.hpp"
 #include "utils/log.hpp"
@@ -37,9 +39,7 @@ HideAndSeekWorld::HideAndSeekWorld() : WorldWithRank()
 
 HideAndSeekWorld::~HideAndSeekWorld()
 {
-    // Restore hide time back to server_config.xml current value kept at init
-    if (m_saved_prev_hide_time >= 0)
-        ServerConfig::m_hs_hide_time = m_saved_prev_hide_time;
+    // Do not revert ServerConfig::m_hs_hide_time so admin /sethidetime changes persist
 }
 
 void HideAndSeekWorld::init()
@@ -58,10 +58,12 @@ void HideAndSeekWorld::init()
     m_hint_max_uses_this_round = (int)ServerConfig::m_hs_hint_default_uses;
     m_hint_unlock_seconds      = (int)ServerConfig::m_hs_hint_unlock_seconds;
 
-    // Use a countdown clock from total cap (like FFA)
+    // Keep reverse countdown clock for the HUD timer
     WorldStatus::setClockMode(WorldStatus::CLOCK_COUNTDOWN, (float)m_total_cap_seconds);
 
-    m_game_start_ticks = getTimeTicks();
+    // Track internal elapsed ticks monotonically using getTicksSinceStart()
+    // so CLOCK_COUNTDOWN decrementing m_time_ticks never produces negative elapsed values
+    m_game_start_ticks = getTicksSinceStart();
     m_phase_start_ticks = m_game_start_ticks;
 
     // Establish roles
@@ -88,7 +90,7 @@ void HideAndSeekWorld::reset(bool restart)
 bool HideAndSeekWorld::isRaceOver()
 {
     // Ends if all hiders eliminated or total cap reached
-    const int elapsed_ticks = getTimeTicks() - m_game_start_ticks;
+    const int elapsed_ticks = getTicksSinceStart() - m_game_start_ticks;
     const int cap_ticks = stk_config->time2Ticks((float)m_total_cap_seconds);
 
     if (elapsed_ticks >= cap_ticks)
@@ -125,7 +127,7 @@ void HideAndSeekWorld::update(int ticks)
             transitionToSeek();
         else
         {
-            const int elapsed = getTimeTicks() - m_phase_start_ticks;
+            const int elapsed = getTicksSinceStart() - m_phase_start_ticks;
             const int hide_ticks = stk_config->time2Ticks((float)m_hide_phase_seconds_current);
             if (elapsed >= hide_ticks)
                 transitionToSeek();
@@ -135,7 +137,7 @@ void HideAndSeekWorld::update(int ticks)
     // Process pending eliminations
     if (!m_pending_elim_ticks.empty())
     {
-        const int now = getTimeTicks();
+        const int now = getTicksSinceStart();
         std::vector<int> to_remove;
         to_remove.reserve(m_pending_elim_ticks.size());
         for (auto& kv : m_pending_elim_ticks)
@@ -204,9 +206,12 @@ bool HideAndSeekWorld::kartHit(int kart_id, int hitter)
     {
         if (!victim_is_hider)
         {
-            // Refund on non-hider hit and apply cooldown
-            int count = attacker->getPowerup()->getNum();
-            attacker->setPowerup(PowerupManager::POWERUP_CAKE, count + 1);
+            // Refund exactly +1 cake on non-hider hit and apply cooldown
+            Powerup* p = attacker->getPowerup();
+            if (p->getType() == PowerupManager::POWERUP_CAKE)
+                p->setNum(p->getNum() + 1);
+            else
+                attacker->setPowerup(PowerupManager::POWERUP_CAKE, 1);
             applySeekerRefireCooldown(hitter, 1.5f);
             return false;
         }
@@ -218,27 +223,163 @@ bool HideAndSeekWorld::kartHit(int kart_id, int hitter)
     if (attacker->getLastUsedPowerup() != PowerupManager::POWERUP_CAKE)
         return false;
 
-    // Announce globally and schedule elimination in 10s
+    // Prevent duplicate announcements and timer resets
+    if (m_pending_elim_ticks.count(kart_id) || m_hider_found_time_sec[kart_id] >= 0.0f)
+        return false;
+
+    const int now = getTicksSinceStart();
     const std::string victim_name = StringUtils::wideToUtf8(
         victim->getController()->getName());
     broadcastAll(StringUtils::insertValues("Player %s has been found", victim_name.c_str()));
 
-    // Record found time once
-    if (m_hider_found_time_sec[kart_id] < 0.0f)
-    {
-        float elapsed_sec = stk_config->ticks2Time(getTimeTicks() - m_game_start_ticks);
-        m_hider_found_time_sec[kart_id] = elapsed_sec;
-    }
+    float elapsed_sec = stk_config->ticks2Time(now - m_game_start_ticks);
+    m_hider_found_time_sec[kart_id] = elapsed_sec;
 
-    const int when = getTimeTicks() + stk_config->time2Ticks(10.0f);
+    const float delay = (float)ServerConfig::m_hs_elimination_delay;
+    const int when = now + stk_config->time2Ticks(delay);
     m_pending_elim_ticks[kart_id] = when;
     return true;
+}
+
+bool HideAndSeekWorld::tagHiderByContact(int kart_id, int hitter)
+{
+    if (kart_id < 0 || hitter < 0) return false;
+    if (kart_id >= (int)getNumKarts() || hitter >= (int)getNumKarts()) return false;
+    if (m_phase != PHASE_SEEK) return false;
+
+    AbstractKart* victim = getKart(kart_id);
+    AbstractKart* attacker = getKart(hitter);
+    if (!victim || !attacker) return false;
+    if (victim->isEliminated()) return false;
+    if (!m_is_hider[kart_id] || !m_is_seeker[hitter]) return false;
+
+    // Prevent duplicate announcements and timer resets
+    if (m_pending_elim_ticks.count(kart_id) || m_hider_found_time_sec[kart_id] >= 0.0f)
+        return false;
+
+    const int now = getTicksSinceStart();
+    const std::string victim_name = StringUtils::wideToUtf8(
+        victim->getController()->getName());
+    broadcastAll(StringUtils::insertValues("Player %s has been found", victim_name.c_str()));
+
+    float elapsed_sec = stk_config->ticks2Time(now - m_game_start_ticks);
+    m_hider_found_time_sec[kart_id] = elapsed_sec;
+
+    const float delay = (float)ServerConfig::m_hs_elimination_delay;
+    const int when = now + stk_config->time2Ticks(delay);
+    m_pending_elim_ticks[kart_id] = when;
+    return true;
+}
+
+bool HideAndSeekWorld::hasLineOfSightPoint(const Vec3& from, const Vec3& to) const
+{
+    Track* track = Track::getCurrentTrack();
+    if (!track) return true;
+
+    Vec3 hit_point;
+    const Material* mat = nullptr;
+    Vec3 normal;
+    bool hit = track->getTriangleMesh().castRay(from, to, &hit_point, &mat, &normal);
+    return !hit;
+}
+
+bool HideAndSeekWorld::hasLineOfSight(int from_kart_id, int to_kart_id) const
+{
+    if (from_kart_id < 0 || to_kart_id < 0) return false;
+    if (from_kart_id >= (int)getNumKarts() || to_kart_id >= (int)getNumKarts()) return false;
+
+    const Vec3 from = getKart(from_kart_id)->getXYZ() + Vec3(0.0f, 0.7f, 0.0f);
+    const Vec3 to   = getKart(to_kart_id)->getXYZ()   + Vec3(0.0f, 0.7f, 0.0f);
+    return hasLineOfSightPoint(from, to);
+}
+
+bool HideAndSeekWorld::isHider(int kart_id) const
+{
+    return kart_id >= 0 && kart_id < (int)m_is_hider.size() && m_is_hider[kart_id];
+}
+
+bool HideAndSeekWorld::isSeeker(int kart_id) const
+{
+    return kart_id >= 0 && kart_id < (int)m_is_seeker.size() && m_is_seeker[kart_id];
+}
+
+bool HideAndSeekWorld::isHiderConfirmed(int kart_id) const
+{
+    return kart_id >= 0 && kart_id < (int)m_hider_confirmed.size() && m_hider_confirmed[kart_id];
+}
+
+bool HideAndSeekWorld::isHiderFound(int kart_id) const
+{
+    if (kart_id < 0 || kart_id >= (int)m_hider_found_time_sec.size())
+        return false;
+    return m_hider_found_time_sec[kart_id] >= 0.0f ||
+           m_pending_elim_ticks.count(kart_id) > 0;
+}
+
+int HideAndSeekWorld::getHidePhaseRemainingSeconds() const
+{
+    if (m_phase != PHASE_HIDE)
+        return 0;
+    const int elapsed = getTicksSinceStart() - m_phase_start_ticks;
+    const int hide_ticks = stk_config->time2Ticks((float)m_hide_phase_seconds_current);
+    const int rem_ticks = std::max(0, hide_ticks - elapsed);
+    return (int)stk_config->ticks2Time(rem_ticks);
+}
+
+void HideAndSeekWorld::setAITeam()
+{
+    if (NetworkConfig::get()->isNetworking() ||
+        RaceManager::get()->getNumberOfRedAIKarts() > 0 ||
+        RaceManager::get()->getNumberOfBlueAIKarts() > 0)
+    {
+        World::setAITeam();
+        return;
+    }
+
+    const unsigned int num_karts = RaceManager::get()->getNumberOfKarts();
+    const unsigned int num_players = RaceManager::get()->getNumLocalPlayers();
+    const unsigned int num_ai = (num_karts > num_players) ? (num_karts - num_players) : 0;
+
+    unsigned int player_red = 0;
+    unsigned int player_blue = 0;
+    for (unsigned int i = 0; i < num_players; ++i)
+    {
+        KartTeam team = RaceManager::get()->getKartInfo(i).getKartTeam();
+        if (team == KART_TEAM_NONE)
+        {
+            // Default local players to Hiders unless 2+ local players with no AI
+            if (num_ai == 0 && player_blue == 0 && player_red >= 1)
+                team = KART_TEAM_BLUE;
+            else
+                team = KART_TEAM_RED;
+            RaceManager::get()->setKartTeam(i, team);
+        }
+        if (team == KART_TEAM_RED)
+            player_red++;
+        else if (team == KART_TEAM_BLUE)
+            player_blue++;
+    }
+
+    unsigned int desired_seekers = (num_karts >= 6) ? 2u : 1u;
+    unsigned int ai_blue_needed = (desired_seekers > player_blue) ? (desired_seekers - player_blue) : 0u;
+
+    // Guarantee at least one hider if possible
+    if (player_red == 0 && num_ai > 0 && ai_blue_needed >= num_ai)
+        ai_blue_needed = num_ai - 1;
+
+    ai_blue_needed = std::min(ai_blue_needed, num_ai);
+    m_blue_ai = (int)ai_blue_needed;
+    m_red_ai  = (int)(num_ai - ai_blue_needed);
+
+    Log::info("HideSeekWorld",
+              "Offline team assignment: %d AI hiders (red), %d AI seekers (blue), %u player red, %u player blue.",
+              m_red_ai, m_blue_ai, player_red, player_blue);
 }
 
 void HideAndSeekWorld::enterRaceOverState()
 {
     // Determine winner and store for GUI
-    const int elapsed_ticks = getTimeTicks() - m_game_start_ticks;
+    const int elapsed_ticks = getTicksSinceStart() - m_game_start_ticks;
     const int cap_ticks = stk_config->time2Ticks((float)m_total_cap_seconds);
     if (allHidersEliminated())
         m_seekers_win = true;
@@ -251,12 +392,12 @@ void HideAndSeekWorld::enterRaceOverState()
     // Set race result per kart so win/lose animations/music work
     for (unsigned i = 0; i < getNumKarts(); ++i)
     {
-        bool win = false;
-        if (m_is_hider[i]) win = !m_seekers_win;
-        else if (m_is_seeker[i]) win = m_seekers_win;
         AbstractKart* k = getKart(i);
         if (k && !k->isGhostKart())
-            k->setRaceResult();
+        {
+            if (Kart* kk = dynamic_cast<Kart*>(k))
+                kk->setRaceResult();
+        }
     }
 
     WorldWithRank::enterRaceOverState();
@@ -264,7 +405,7 @@ void HideAndSeekWorld::enterRaceOverState()
 
 int HideAndSeekWorld::getElapsedSeconds() const
 {
-    return stk_config->ticks2Time(getTimeTicks() - m_game_start_ticks);
+    return (int)stk_config->ticks2Time(getTicksSinceStart() - m_game_start_ticks);
 }
 
 bool HideAndSeekWorld::confirmHiderKart(int kart_id)
@@ -286,44 +427,6 @@ bool HideAndSeekWorld::confirmHiderKart(int kart_id)
     return true;
 }
 
-bool HideAndSeekWorld::manualFoundByName(const std::string& seeker_name,
-                                         const std::string& target_name,
-                                         float max_distance_m)
-{
-    // Find seeker and target by display name
-    int seeker_id = -1;
-    int target_id = -1;
-    for (unsigned i = 0; i < getNumKarts(); ++i)
-    {
-        const std::string nm = StringUtils::wideToUtf8(
-            getKart(i)->getController()->getName());
-        if (seeker_id < 0 && nm == seeker_name) seeker_id = (int)i;
-        if (target_id < 0 && nm == target_name) target_id = (int)i;
-    }
-    if (seeker_id < 0 || target_id < 0) return false;
-    if (!m_is_seeker[seeker_id] || !m_is_hider[target_id]) return false;
-    if (m_phase != PHASE_SEEK) return false;
-    if (getKart(target_id)->isEliminated()) return false;
-
-    const float dist = (getKart(seeker_id)->getXYZ() - getKart(target_id)->getXYZ()).length();
-    if (dist > max_distance_m) return false;
-
-    const std::string victim_name = StringUtils::wideToUtf8(
-        getKart(target_id)->getController()->getName());
-    broadcastAll(StringUtils::insertValues("Player %s has been found", victim_name.c_str()));
-
-    // Record found time once
-    if (m_hider_found_time_sec[target_id] < 0.0f)
-    {
-        float elapsed_sec = stk_config->ticks2Time(getTimeTicks() - m_game_start_ticks);
-        m_hider_found_time_sec[target_id] = elapsed_sec;
-    }
-
-    const int when = getTimeTicks() + stk_config->time2Ticks(10.0f);
-    m_pending_elim_ticks[target_id] = when;
-    return true;
-}
-
 void HideAndSeekWorld::determineRoles()
 {
     const unsigned n = getNumKarts();
@@ -342,7 +445,7 @@ void HideAndSeekWorld::transitionToSeek()
 {
     if (m_phase == PHASE_SEEK) return;
     m_phase = PHASE_SEEK;
-    m_phase_start_ticks = getTimeTicks();
+    m_phase_start_ticks = getTicksSinceStart();
 
     giveSeekerLoadout();
 }
@@ -433,7 +536,8 @@ bool HideAndSeekWorld::handleHintFor(const std::string& seeker_name_utf8,
     if (m_phase != PHASE_SEEK) { out_message = "Hints available only during seek phase."; return false; }
 
     // Unlock gating based on server_config unlock seconds
-    int elapsed = getTimeTicks() - m_game_start_ticks;
+    int now = getTicksSinceStart();
+    int elapsed = now - m_game_start_ticks;
     if (elapsed < stk_config->time2Ticks((float)m_hint_unlock_seconds))
     {
         out_message = "Hints are not available yet.";
@@ -441,11 +545,10 @@ bool HideAndSeekWorld::handleHintFor(const std::string& seeker_name_utf8,
     }
 
     // Per-seeker cooldown and uses
-    int now = getTimeTicks();
     auto it_next = m_hint_next_tick.find(seeker_id);
     if (it_next != m_hint_next_tick.end() && now < it_next->second)
     {
-        int remain = stk_config->ticks2Time(it_next->second - now);
+        int remain = (int)stk_config->ticks2Time(it_next->second - now);
         std::ostringstream oss; oss << "Please wait " << remain << "s.";
         out_message = oss.str();
         return false;
@@ -510,25 +613,38 @@ bool HideAndSeekWorld::handleHintFor(const std::string& seeker_name_utf8,
     return true;
 }
 
+void HideAndSeekWorld::setHintMaxUsesForRound(int n)
+{
+    if (n < 0) n = 0;
+    m_hint_max_uses_this_round = n;
+    for (auto& kv : m_hint_uses_left)
+        kv.second = n;
+}
+
 bool HideAndSeekWorld::shouldAllowSeekerFire(int seeker_world_id)
 {
     if (seeker_world_id < 0 || seeker_world_id >= (int)getNumKarts()) return true;
     if (!m_is_seeker[seeker_world_id]) return true;
     if (m_phase != PHASE_SEEK) return false;
 
-    int now = getTimeTicks();
+    int now = getTicksSinceStart();
     auto it = m_fire_cooldown_next_tick.find(seeker_world_id);
     if (it != m_fire_cooldown_next_tick.end() && now < it->second)
         return false;
 
-    float nearest = getNearestHiderDistanceFrom(seeker_world_id, nullptr);
+    int nearest_hider_id = -1;
+    float nearest = getNearestHiderDistanceFrom(seeker_world_id, &nearest_hider_id);
     float allow_d = (float)ServerConfig::m_hs_fire_distance_threshold;
-    return nearest <= allow_d;
+    if (nearest_hider_id < 0 || nearest > allow_d)
+        return false;
+
+    // Enforce line of sight so seekers cannot spam cakes through walls
+    return hasLineOfSight(seeker_world_id, nearest_hider_id);
 }
 
 void HideAndSeekWorld::applySeekerRefireCooldown(int seeker_world_id, float seconds)
 {
-    m_fire_cooldown_next_tick[seeker_world_id] = getTimeTicks() + stk_config->time2Ticks(seconds);
+    m_fire_cooldown_next_tick[seeker_world_id] = getTicksSinceStart() + stk_config->time2Ticks(seconds);
 }
 
 void HideAndSeekWorld::getFoundHiders(std::vector<std::pair<irr::core::stringw, float>>& out) const
@@ -672,8 +788,8 @@ std::pair<uint32_t, uint32_t> HideAndSeekWorld::getGameStartedProgress() const
         std::numeric_limits<uint32_t>::max(),
         std::numeric_limits<uint32_t>::max());
 
-    const int elapsed_ticks = getTimeTicks() - m_game_start_ticks;
-    const int elapsed_sec = stk_config->ticks2Time(elapsed_ticks);
+    const int elapsed_ticks = getTicksSinceStart() - m_game_start_ticks;
+    const int elapsed_sec = std::max(0, (int)stk_config->ticks2Time(elapsed_ticks));
     progress.first = (uint32_t)elapsed_sec;
 
     unsigned int total_hiders = 0;

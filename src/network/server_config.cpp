@@ -56,16 +56,12 @@ std::string g_server_config_path;
 std::string m_server_uid;
 // ============================================================================
 FloatServerConfigParam::FloatServerConfigParam(float default_value,
-#include "network/server_config.hpp"
-
                                                const char* param_name,
                                                const char* comment)
                       : FloatUserConfigParam(param_name, comment)
 {
     m_can_be_deleted = false;
     m_value = default_value;
-static inline void add_server_param(UserConfigParam* p) { g_server_params.push_back(p); }
-
     m_default_value = default_value;
     g_server_params.push_back(this);
 }   // FloatServerConfigParam

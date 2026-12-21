@@ -23,6 +23,8 @@
 
 const char* getPermissionLevelName(int lvl)
 {
+    if (lvl >= PERM_OWNER)
+        return "owner";
     if (lvl >= PERM_ADMINISTRATOR)
         return "administrator";
     if (lvl >= PERM_MODERATOR)
@@ -39,11 +41,13 @@ const char* getPermissionLevelName(int lvl)
 ServerPermissionLevel 
     getPermissionLevelByName(const std::string& name)
 {
-    if (name == "administrator")
+    if (name == "owner")
+        return PERM_OWNER;
+    if (name == "administrator" || name == "admin")
         return PERM_ADMINISTRATOR;
-    if (name == "moderator")
+    if (name == "moderator" || name == "staff")
         return PERM_MODERATOR;
-    if (name == "player")
+    if (name == "player" || name == "default")
         return PERM_PLAYER;
     if (name == "prisoner")
         return PERM_PRISONER;

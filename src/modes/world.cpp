@@ -42,6 +42,7 @@
 #include "karts/controller/battle_ai.hpp"
 #include "karts/ghost_kart.hpp"
 #include "karts/controller/end_controller.hpp"
+#include "karts/controller/hide_seek_ai.hpp"
 #include "karts/controller/local_player_controller.hpp"
 #include "karts/controller/skidding_ai.hpp"
 #include "karts/controller/soccer_ai.hpp"
@@ -552,6 +553,8 @@ std::shared_ptr<AbstractKart> World::createKart
             AIBaseController* ai = NULL;
             if (RaceManager::get()->isBattleMode())
                 ai = new BattleAI(new_kart.get());
+            else if (RaceManager::get()->getMinorMode() == RaceManager::MINOR_MODE_HIDE_SEEK)
+                ai = new HideSeekAI(new_kart.get());
             else
                 ai = new SkiddingAI(new_kart.get());
             controller = new NetworkAIController(new_kart.get(),
@@ -638,6 +641,8 @@ Controller* World::loadAIController(AbstractKart* kart)
         turn=1;
     else if(RaceManager::get()->getMinorMode()==RaceManager::MINOR_MODE_SOCCER)
         turn=2;
+    else if(RaceManager::get()->getMinorMode()==RaceManager::MINOR_MODE_HIDE_SEEK)
+        turn=3;
     // If different AIs should be used, adjust turn (or switch randomly
     // or dependent on difficulty)
     switch(turn)
@@ -655,6 +660,9 @@ Controller* World::loadAIController(AbstractKart* kart)
             break;
         case 2:
             controller = new SoccerAI(kart);
+            break;
+        case 3:
+            controller = new HideSeekAI(kart);
             break;
         default:
             Log::warn("[World]", "Unknown AI, using default.");

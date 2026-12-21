@@ -2378,7 +2378,7 @@ void Kart::crashed(AbstractKart *k, bool update_attachments)
             if (w->getKartTeam(my_id) == KART_TEAM_BLUE && 
                 w->getKartTeam(other_id) == KART_TEAM_RED)
             {
-                hs->kartHit(other_id, my_id);
+                hs->tagHiderByContact(other_id, my_id);
             }
         }
     }

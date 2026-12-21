@@ -37,31 +37,6 @@ class XMLNode;
 
 namespace ServerConfig
 {
-    // Hide & Seek server parameters
-    SERVER_CFG_PREFIX IntServerConfigParam m_hs_hide_time
-        SERVER_CFG_DEFAULT(IntServerConfigParam(180, "hs-hide-time", "Hide & Seek: hide phase time in seconds."));
-    SERVER_CFG_PREFIX IntServerConfigParam m_hs_total_time_cap
-        SERVER_CFG_DEFAULT(IntServerConfigParam(900, "hs-total-time-cap", "Hide & Seek: total time cap in seconds."));
-
-    // Hint and smart cake thresholds
-    SERVER_CFG_PREFIX FloatServerConfigParam m_hs_fire_distance_threshold
-        SERVER_CFG_DEFAULT(FloatServerConfigParam(30.0f, "hs-fire-distance-threshold", "HS: firing allowed only within this distance (meters)."));
-    SERVER_CFG_PREFIX FloatServerConfigParam m_hs_hot_threshold
-        SERVER_CFG_DEFAULT(FloatServerConfigParam(20.0f, "hs-hot-threshold", "HS: Hot if distance < this (meters)."));
-    SERVER_CFG_PREFIX FloatServerConfigParam m_hs_warm_min
-        SERVER_CFG_DEFAULT(FloatServerConfigParam(25.0f, "hs-warm-min", "HS: Warm if distance in [warm-min, warm-max]."));
-    SERVER_CFG_PREFIX FloatServerConfigParam m_hs_warm_max
-        SERVER_CFG_DEFAULT(FloatServerConfigParam(50.0f, "hs-warm-max", "HS: Warm if distance in [warm-min, warm-max]."));
-    SERVER_CFG_PREFIX IntServerConfigParam m_hs_hint_default_uses
-        SERVER_CFG_DEFAULT(IntServerConfigParam(5, "hs-hint-default-uses", "HS: default per-seeker /hint uses per round."));
-    SERVER_CFG_PREFIX IntServerConfigParam m_hs_hint_unlock_seconds
-        SERVER_CFG_DEFAULT(IntServerConfigParam(420, "hs-hint-unlock-seconds", "HS: number of seconds from round start after which /hint becomes available (default 7min)."));
-    SERVER_CFG_PREFIX FloatServerConfigParam m_hs_elimination_delay
-        SERVER_CFG_DEFAULT(FloatServerConfigParam(5.0f, "hs-elimination-delay", "HS: seconds before found hider is moved to lobby."));
-
-    SERVER_CFG_PREFIX StringServerConfigParam m_hs_live_join_deny_message
-        SERVER_CFG_DEFAULT(StringServerConfigParam("No remaining place in server to join.", "hs-live-join-deny-message", "Custom message shown when live join is denied in HS."));
-
     // ========================================================================
     class FloatServerConfigParam : public FloatUserConfigParam
     {
@@ -111,6 +86,31 @@ namespace ServerConfig
     typedef MapServerConfigParam<uint32_t, uint32_t> UIntToUIntServerConfigParam;
     typedef MapServerConfigParam<std::string, uint32_t>
         StringToUIntServerConfigParam;
+    // ========================================================================
+    // Hide & Seek server parameters
+    SERVER_CFG_PREFIX IntServerConfigParam m_hs_hide_time
+        SERVER_CFG_DEFAULT(IntServerConfigParam(180, "hs-hide-time", "Hide & Seek: hide phase time in seconds."));
+    SERVER_CFG_PREFIX IntServerConfigParam m_hs_total_time_cap
+        SERVER_CFG_DEFAULT(IntServerConfigParam(900, "hs-total-time-cap", "Hide & Seek: total time cap in seconds."));
+
+    // Hint and smart cake thresholds
+    SERVER_CFG_PREFIX FloatServerConfigParam m_hs_fire_distance_threshold
+        SERVER_CFG_DEFAULT(FloatServerConfigParam(30.0f, "hs-fire-distance-threshold", "HS: firing allowed only within this distance (meters)."));
+    SERVER_CFG_PREFIX FloatServerConfigParam m_hs_hot_threshold
+        SERVER_CFG_DEFAULT(FloatServerConfigParam(20.0f, "hs-hot-threshold", "HS: Hot if distance < this (meters)."));
+    SERVER_CFG_PREFIX FloatServerConfigParam m_hs_warm_min
+        SERVER_CFG_DEFAULT(FloatServerConfigParam(20.0f, "hs-warm-min", "HS: Warm if distance in [warm-min, warm-max]."));
+    SERVER_CFG_PREFIX FloatServerConfigParam m_hs_warm_max
+        SERVER_CFG_DEFAULT(FloatServerConfigParam(50.0f, "hs-warm-max", "HS: Warm if distance in [warm-min, warm-max]."));
+    SERVER_CFG_PREFIX IntServerConfigParam m_hs_hint_default_uses
+        SERVER_CFG_DEFAULT(IntServerConfigParam(5, "hs-hint-default-uses", "HS: default per-seeker /hint uses per round."));
+    SERVER_CFG_PREFIX IntServerConfigParam m_hs_hint_unlock_seconds
+        SERVER_CFG_DEFAULT(IntServerConfigParam(420, "hs-hint-unlock-seconds", "HS: number of seconds from round start after which /hint becomes available (default 7min)."));
+    SERVER_CFG_PREFIX FloatServerConfigParam m_hs_elimination_delay
+        SERVER_CFG_DEFAULT(FloatServerConfigParam(5.0f, "hs-elimination-delay", "HS: seconds before found hider is moved to lobby."));
+
+    SERVER_CFG_PREFIX StringServerConfigParam m_hs_live_join_deny_message
+        SERVER_CFG_DEFAULT(StringServerConfigParam("No remaining place in server to join.", "hs-live-join-deny-message", "Custom message shown when live join is denied in HS."));
     // ========================================================================
     SERVER_CFG_PREFIX StringServerConfigParam m_server_name
         SERVER_CFG_DEFAULT(StringServerConfigParam("STK Server", "server-name",

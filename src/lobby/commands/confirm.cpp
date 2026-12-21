@@ -1,6 +1,8 @@
 #include "confirm.hpp"
 
 #include "lobby/stk_command_context.hpp"
+#include "karts/abstract_kart.hpp"
+#include "karts/controller/controller.hpp"
 #include "modes/world.hpp"
 #include "modes/hide_seek_world.hpp"
 #include "race/race_manager.hpp"

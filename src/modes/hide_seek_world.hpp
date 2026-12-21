@@ -49,6 +49,23 @@ public:
     // Projectile hit hook
     virtual bool kartHit(int kart_id, int hitter = -1) OVERRIDE;
 
+    // Physical contact (bump) tag hook
+    bool tagHiderByContact(int kart_id, int hitter);
+
+    // Line-of-sight check between two karts or two points (true if unobstructed)
+    bool hasLineOfSight(int from_kart_id, int to_kart_id) const;
+    bool hasLineOfSightPoint(const Vec3& from, const Vec3& to) const;
+
+    // Role & phase accessors (used by HideSeekAI)
+    PhaseHS getPhase() const { return m_phase; }
+    bool isHider(int kart_id) const;
+    bool isSeeker(int kart_id) const;
+    bool isHiderConfirmed(int kart_id) const;
+    bool isHiderFound(int kart_id) const;
+    int  getHidePhaseRemainingSeconds() const;
+    int  getHintUnlockSeconds() const { return m_hint_unlock_seconds; }
+    int  getGameStartTicks() const { return m_game_start_ticks; }
+
     // Called once race is considered over to set winner flag and go to results
     virtual void enterRaceOverState() OVERRIDE;
 
@@ -61,7 +78,7 @@ public:
                        std::string& out_message);
 
     // Admin helpers for phase 5
-    void setHintMaxUsesForRound(int n) { m_hint_max_uses_this_round = n; }
+    void setHintMaxUsesForRound(int n);
 
     // Phase 7: gating for seeker firing and cooldown management
     bool shouldAllowSeekerFire(int seeker_world_id);
@@ -87,6 +104,9 @@ public:
     virtual void addReservedKart(int kart_id) OVERRIDE;
     virtual void terminateRace() OVERRIDE;
     virtual void countdownReachedZero() OVERRIDE;
+
+protected:
+    virtual void setAITeam() OVERRIDE;
 
 private:
     // Phase/time

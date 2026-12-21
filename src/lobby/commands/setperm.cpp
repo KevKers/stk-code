@@ -40,9 +40,9 @@ bool setPermCommand(
     CMD_REQUIRE_PERM(stk_ctx, min_perm);
 
     ServerLobby* const lobby = stk_ctx->get_lobby();
-    AbstractDatabase* const db = lobby->getDatabase();
     if (!lobby)
         return false;
+    AbstractDatabase* const db = lobby->getDatabase();
 
     if (stk_ctx->get_peer() && lvl >= stk_ctx->getPermissionLevel())
     {
@@ -53,9 +53,9 @@ bool setPermCommand(
     auto peer = STKHost::get()->findPeerByName(
         StringUtils::utf8ToWide(playername), true, true
     );
-    uint32_t oid = db->lookupOID(playername);
+    uint32_t oid = db ? db->lookupOID(playername) : 0;
     int current;
-    if (oid)
+    if (db && oid)
         current = db->loadPermissionLevelForOID(oid);
     else
         current = PERM_PLAYER;
@@ -76,7 +76,7 @@ bool setPermCommand(
         if (peer->getVeto() > lvl)
             peer->setVeto(PERM_PLAYER);
     }
-    if (!oid)
+    if (!oid || !db)
     {
         ctx->write("Player has no recorded online id, changes are temporary.\n");
     }

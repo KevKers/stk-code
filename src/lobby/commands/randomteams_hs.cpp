@@ -5,12 +5,14 @@
 
 #include "lobby/stk_command.hpp"
 #include "lobby/stk_command_context.hpp"
+#include "lobby/server_lobby_commands.hpp"
 #include "network/protocols/server_lobby.hpp"
 #include "network/server_config.hpp"
 #include "network/stk_host.hpp"
 #include "network/stk_peer.hpp"
 #include "race/race_manager.hpp"
 #include "utils/string_utils.hpp"
+#include "utils/random_generator.hpp"
 #include "utils/log.hpp"
 
 #include <algorithm>

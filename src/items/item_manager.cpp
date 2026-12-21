@@ -418,18 +418,21 @@ void  ItemManager::checkItemHit(AbstractKart* kart)
             continue;
         }
 
-        // HS Phase 7: Seekers cannot pick up items from boxes
-        if (World* w = World::getWorld())
+        // HS Phase 7: Seekers cannot pick up bonus boxes, but are allowed nitrous
+        if ((*i)->getType() == ItemState::ITEM_BONUS_BOX)
         {
-            if (dynamic_cast<HideAndSeekWorld*>(w))
+            if (World* w = World::getWorld())
             {
-                const int wid = kart->getWorldKartId();
-                if (wid >= 0 && wid < (int)w->getNumKarts())
+                if (dynamic_cast<HideAndSeekWorld*>(w))
                 {
-                    if (w->getKartTeam(wid) == KART_TEAM_BLUE)
+                    const int wid = kart->getWorldKartId();
+                    if (wid >= 0 && wid < (int)w->getNumKarts())
                     {
-                        // Ignore pickup for seekers
-                        continue;
+                        if (w->getKartTeam(wid) == KART_TEAM_BLUE)
+                        {
+                            // Ignore bonus box pickup for seekers
+                            continue;
+                        }
                     }
                 }
             }

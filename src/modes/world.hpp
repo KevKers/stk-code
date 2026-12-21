@@ -92,7 +92,6 @@ private:
     /** A pointer to the global world object for a race. */
     static World *m_world[PT_COUNT];
     // ------------------------------------------------------------------------
-    void setAITeam();
     // ------------------------------------------------------------------------
     std::shared_ptr<AbstractKart> createKartWithTeam
         (const std::string &kart_ident, int index, int local_player_id,
@@ -100,6 +99,7 @@ private:
         HandicapLevel handicap);
 
 protected:
+    virtual void setAITeam();
 
 #ifdef DEBUG
     unsigned int m_magic_number;

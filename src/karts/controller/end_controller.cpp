@@ -183,10 +183,11 @@ void EndController::update(int ticks)
 
     AIBaseLapController::update(ticks);
 
-    // In case of battle mode: don't do anything
+    // In case of battle mode or hide and seek: don't drive racing laps
     if(RaceManager::get()->isBattleMode() ||
        RaceManager::get()->getMinorMode()==RaceManager::MINOR_MODE_SOCCER  ||
-       RaceManager::get()->getMinorMode()==RaceManager::MINOR_MODE_EASTER_EGG)
+       RaceManager::get()->getMinorMode()==RaceManager::MINOR_MODE_EASTER_EGG ||
+       RaceManager::get()->getMinorMode()==RaceManager::MINOR_MODE_HIDE_SEEK)
     {
         m_controls->setAccel(0.0f);
         // Brake while we are still driving forwards (if we keep

@@ -3,6 +3,7 @@
 #define LOBBY_COMMAND_SETELIMDELAY_HPP
 
 #include "lobby/stk_command.hpp"
+#include "utils/cpp2011.hpp"
 #include "network/moderation_toolkit/server_permission_level.hpp"
 
 class SetElimDelayCommand : public STKCommand

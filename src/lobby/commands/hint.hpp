@@ -3,6 +3,7 @@
 #define LOBBY_COMMAND_HINT_HPP
 
 #include "lobby/stk_command.hpp"
+#include "utils/cpp2011.hpp"
 
 class HintCommand : public STKCommand
 {

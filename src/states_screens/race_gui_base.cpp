@@ -892,7 +892,7 @@ void RaceGUIBase::drawGlobalPlayerIcons(int bottom_margin)
             {
                 // Only show icons for hiders if local player is seeker? Requirement says: disable nameplates for seekers
                 // Here we gate drawing of other karts' labels when the local kart is a seeker
-                const AbstractKart* local = GUIEngine::getCurrentPlayerKart(PLAYER_ID_GAME_MASTER);
+                const AbstractKart* local = w->getLocalPlayerKart(0);
                 if (local && w->getKartTeam(local->getWorldKartId()) == KART_TEAM_BLUE)
                 {
                     continue; // skip drawing any icons

@@ -41,6 +41,8 @@
 #include "utils/string_utils.hpp"
 #include "utils/log.hpp"
 #include <parser/argline_parser.hpp>
+#include <algorithm>
+#include <cctype>
 #include <set>
 #include <string>
 #include <unistd.h>
@@ -387,13 +389,27 @@ bool SetTeamCommand::execute(nnwcli::CommandExecutorContext* const ctx, void* co
     }
     KartTeam team = KART_TEAM_NONE;
     
-    if (teamname[0] == 'b')
+    // Support existing red/blue/none and Hide & Seek aliases
+    std::string tn = teamname;
+    std::transform(tn.begin(), tn.end(), tn.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (tn == "blue" || tn == "b" || tn == "seek" || tn == "seeker" || tn == "s")
     {
         team = KART_TEAM_BLUE;
     }
-    else if (teamname[0] == 'r')
+    else if (tn == "red" || tn == "r" || tn == "hide" || tn == "hider" || tn == "h")
     {
         team = KART_TEAM_RED;
+    }
+    else if (tn == "spectator" || tn == "spec" || tn == "none" || tn == "n")
+    {
+        team = KART_TEAM_NONE;
+    }
+    else
+    {
+        ctx->write("Unknown team name. Use red/hide, blue/seek, or none/spec.");
+        ctx->flush();
+        return false;
     }
     std::shared_ptr<NetworkPlayerProfile> t_player = nullptr;
     auto t_peer = STKHost::get()->findPeerByName(

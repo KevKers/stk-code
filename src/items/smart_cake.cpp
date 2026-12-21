@@ -4,6 +4,7 @@
 
 #include "items/smart_cake.hpp"
 
+#include "karts/abstract_kart.hpp"
 #include "modes/hide_seek_world.hpp"
 #include "modes/world.hpp"
 #include "race/race_manager.hpp"
@@ -13,7 +14,8 @@
 void SmartCake::onFireFlyable()
 {
     // This is based on Cake::onFireFlyable(), with one small targeting bias
-    // when in Hide & Seek and fired by a seeker: prefer nearest hider in 7–10m.
+    // when in Hide & Seek and fired by a seeker: prefer nearest hider in 7–10m
+    // with unobstructed line of sight.
     Flyable::onFireFlyable();
     setDoTerrainInfo(false);
 
@@ -40,7 +42,7 @@ void SmartCake::onFireFlyable()
     getClosestKart(&closest_kart, &kart_dist_squared, &direction,
                    m_owner /* search in front of this kart */, backwards);
 
-    // Bias toward the nearest hider in 7–10m when in Hide & Seek and owner is seeker
+    // Bias toward the nearest hider in 7–10m (in line of sight) when in Hide & Seek and owner is seeker
     if (RaceManager::get()->getMinorMode() == RaceManager::MINOR_MODE_HIDE_SEEK)
     {
         HideAndSeekWorld* hs = dynamic_cast<HideAndSeekWorld*>(World::getWorld());
@@ -51,7 +53,8 @@ void SmartCake::onFireFlyable()
             {
                 int hid_id = -1;
                 float d = hs->getNearestHiderDistanceFrom(my_id, &hid_id);
-                if (hid_id >= 0 && d >= 7.0f && d <= 10.0f)
+                if (hid_id >= 0 && d >= 7.0f && d <= 10.0f &&
+                    hs->hasLineOfSight(my_id, hid_id))
                 {
                     closest_kart = World::getWorld()->getKart(hid_id);
                     direction = (closest_kart->getXYZ() - m_owner->getXYZ()).normalized();
@@ -61,7 +64,8 @@ void SmartCake::onFireFlyable()
         }
     }
 
-    // Aim solution copied from Cake
+    // Aim solution: apply fire_angle to both orientation and velocity
+    float launch_heading = m_owner->getHeading();
     if (closest_kart != nullptr && m_speed > closest_kart->getSpeed())
     {
         float fire_angle = 0.0f;
@@ -71,12 +75,13 @@ void SmartCake::onFireFlyable()
         btQuaternion q;
         q = trans.getRotation() * btQuaternion(btVector3(0, 1, 0), fire_angle);
         trans.setRotation(q);
+        launch_heading += fire_angle;
     }
 
     trans.setOrigin(trans.getOrigin() + trans.getBasis() * Vec3(0, 0.2f, 0));
     setTrans(trans);
 
-    setVelocity(Vec3(sinf(m_owner->getHeading())*m_speed,
+    setVelocity(Vec3(sinf(launch_heading)*m_speed,
                      up_velocity,
-                     cosf(m_owner->getHeading())*m_speed));
+                     cosf(launch_heading)*m_speed));
 }

@@ -289,8 +289,6 @@ void ServerLobbyCommands::registerCommands()
     m_executor.register_command(std::make_shared<PowerUpHintCommand>());
     m_executor.register_command(std::make_shared<SetElimDelayCommand>());
     m_executor.register_command(std::make_shared<AllowStartCommand>());
-    m_executor.add_alias("allowstart", "allowstart");
-    m_executor.add_alias("poweruphint", "poweruphint");
     m_executor.add_alias("rt", "randomteams");
     m_executor.add_alias("end", "endgame");
     m_executor.add_alias("lobby", "endgame");
@@ -349,12 +347,15 @@ void ServerLobbyCommands::registerCommands()
     m_executor.register_command(std::make_shared<SetPermCommand>());
     m_executor.register_command(std::make_shared<SetPermAliasCommand>(
             "setplayer", "player", PERM_PLAYER));
+    m_executor.add_alias("setdefault", "setplayer");
     m_executor.register_command(std::make_shared<SetPermAliasCommand>(
             "setreferee", "referee", PERM_REFEREE));
     m_executor.register_command(std::make_shared<SetPermAliasCommand>(
             "setmoderator", "moderator", PERM_MODERATOR));
+    m_executor.add_alias("setstaff", "setmoderator");
     m_executor.register_command(std::make_shared<SetPermAliasCommand>(
             "setadministrator", "administrator", PERM_ADMINISTRATOR));
+    m_executor.add_alias("setadmin", "setadministrator");
 
     // TODO: this needs to be refactored in the second stage: soccer_elo_ranking and soccer_autoteams
     m_executor.register_command(std::make_shared<AutoteamsCommand>());

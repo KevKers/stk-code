@@ -1,51 +1,48 @@
 #include "lobby/commands/poweruphint.hpp"
-#include "lobby/server_lobby_commands.hpp"
+
+#include "lobby/stk_command.hpp"
+#include "lobby/stk_command_context.hpp"
 #include "network/protocols/server_lobby.hpp"
 #include "network/server_config.hpp"
-#include "modes/hide_seek_world.hpp"
-#include "modes/world.hpp"
 #include "race/race_manager.hpp"
-#include "utils/string_utils.hpp"
 
-bool PowerUpHintCommand::execute(nnwcli::CommandExecutorContext* ctx, void* data)
+#include <parser/argline_parser.hpp>
+
+bool PowerUpHintCommand::execute(nnwcli::CommandExecutorContext* const ctx, void* const data)
 {
-    // Permission check
-    auto sl = LobbyProtocol::get<ServerLobby>();
-    if (!sl) return false;
-    if (!sl->hasPermission(ctx->getPeer(), m_required_perm))
+    STK_CTX(stk_ctx, ctx);
+    auto parser = ctx->get_parser();
+
+    int uses = -1;
+    *parser >> uses;
+    parser->parse_finish();
+
+    CMD_REQUIRE_PERM(stk_ctx, m_required_perm);
+
+    if (RaceManager::get()->getMinorMode() != RaceManager::MINOR_MODE_HIDE_SEEK)
     {
-        ctx->addLog(StringUtils::wideToUtf8(ServerConfig::m_permission_message.get()));
+        ctx->write("This command is only for Hide and Seek mode.");
         ctx->flush();
         return false;
     }
 
-    int uses = 0;
-    ctx->getInt("uses", &uses);
-    if (uses < 0) uses = 0;
-
-    // Check unlock time: only after hs-hint-unlock-seconds
-    World* w = World::getWorld();
-    HideAndSeekWorld* hs = dynamic_cast<HideAndSeekWorld*>(w);
-    if (!hs)
+    ServerLobby* const lobby = stk_ctx->get_lobby();
+    if (!lobby || lobby->getCurrentState() != ServerLobby::WAITING_FOR_START_GAME)
     {
-        ctx->addLog("Hide & Seek round not active.");
+        ctx->write("Hint configuration cannot be changed after the game has started.");
         ctx->flush();
         return false;
     }
 
-    // Only allow after unlock seconds
-    int unlock = (int)ServerConfig::m_hs_hint_unlock_seconds;
-    if (w->getTicksSinceStart() < stk_config->time2Ticks((float)unlock))
+    if (uses < 0)
     {
-        ctx->addLog("You can only change hint uses after the hint unlock time.");
+        ctx->write("Specify a non-negative number of hint uses.");
         ctx->flush();
         return false;
     }
 
-    // Set for this round
-    hs->setHintMaxUsesForRound(uses);
-    std::string msg = StringUtils::insertValues("Set /hint uses to %d for this round.", uses);
-    ctx->addLog(msg);
+    ServerConfig::m_hs_hint_default_uses = uses;
+    ctx->nprintf("Default /hint uses set to %d for upcoming rounds.", 256, uses);
     ctx->flush();
     return true;
 }
